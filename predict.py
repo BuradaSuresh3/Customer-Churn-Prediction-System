@@ -1,22 +1,37 @@
+from pathlib import Path
 import pickle
+
 import pandas as pd
 
-# Load model + columns
-model = pickle.load(open("model/model.pkl", "rb"))
-columns = pickle.load(open("model/columns.pkl", "rb"))
+
+BASE_DIR = Path(__file__).resolve().parent
+MODEL_PATH = BASE_DIR / "model.pkl"
+COLUMNS_PATH = BASE_DIR / "columns.pkl"
+
+
+def _load_artifacts():
+    if not MODEL_PATH.exists() or not COLUMNS_PATH.exists():
+        raise FileNotFoundError(
+            "Model artifacts are missing. Run 'python train.py' before starting the API."
+        )
+
+    with MODEL_PATH.open("rb") as file:
+        model = pickle.load(file)
+
+    with COLUMNS_PATH.open("rb") as file:
+        columns = pickle.load(file)
+
+    return model, list(columns)
+
 
 def predict(input_data):
-    # Convert input to DataFrame
-    df = pd.DataFrame([input_data])
+    model, columns = _load_artifacts()
 
-    # Apply same preprocessing
-    df = pd.get_dummies(df)
+    input_frame = pd.DataFrame([input_data])
+    input_frame = pd.get_dummies(input_frame)
+    input_frame = input_frame.reindex(columns=columns, fill_value=0)
 
-    # Align with training columns
-    df = df.reindex(columns=columns, fill_value=0)
+    prediction = int(model.predict(input_frame)[0])
+    probability = float(model.predict_proba(input_frame)[0][1])
 
-    # Prediction + probability
-    prediction = model.predict(df)[0]
-    prob = model.predict_proba(df)[0][1]
-
-    return int(prediction), float(prob)
+    return prediction, probability
