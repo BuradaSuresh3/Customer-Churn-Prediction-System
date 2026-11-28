@@ -1,53 +1,47 @@
-import streamlit as st
 import requests
+import streamlit as st
 
-st.set_page_config(page_title="Churn Predictor", page_icon="📊", layout="centered")
 
+API_URL = "http://127.0.0.1:5000"
+
+st.set_page_config(page_title="Customer Churn Predictor", page_icon="📊", layout="centered")
 st.title("📊 Customer Churn Prediction")
+st.caption("Enter customer details to estimate churn probability.")
 
-# Inputs
-tenure = st.number_input("Tenure (months)", min_value=0)
-monthly = st.number_input("Monthly Charges ($)", min_value=0.0)
+tenure = st.number_input("Tenure (months)", min_value=0, step=1)
+monthly_charges = st.number_input("Monthly charges ($)", min_value=0.0, step=1.0)
 
-if st.button("Predict"):
-
-    data = {
-        "tenure": tenure,
-        "MonthlyCharges": monthly
+if st.button("Predict churn", type="primary", use_container_width=True):
+    payload = {
+        "tenure": int(tenure),
+        "MonthlyCharges": float(monthly_charges),
     }
 
-    # Check API running
     try:
-        requests.get("http://127.0.0.1:5000/")
-    except:
-        st.error("❌ Flask API not running. Start app.py first.")
-        st.stop()
-
-    try:
-        with st.spinner("Predicting..."):
-
+        with st.spinner("Generating prediction..."):
             response = requests.post(
-                "http://127.0.0.1:5000/predict",
-                json=data
+                f"{API_URL}/predict",
+                json=payload,
+                timeout=15,
             )
 
-            res = response.json()
+        if not response.ok:
+            error = response.json().get("error", "The API returned an error.")
+            st.error(error)
+        else:
+            result = response.json()
+            probability = result["probability"]
 
-            # Handle API error
-            if "error" in res:
-                st.error(res["error"])
-                st.stop()
-
-            result = res["prediction"]
-            prob = res["probability"]
-
-            # Output
-            if result == 1:
-                st.error("⚠️ Customer likely to churn")
+            if result["prediction"] == 1:
+                st.warning("This customer is likely to churn.")
             else:
-                st.success("✅ Customer likely to stay")
+                st.success("This customer is likely to stay.")
 
-            st.write(f"📊 Churn Probability: {prob:.2f}")
+            st.metric("Churn probability", f"{probability:.1%}")
 
-    except Exception as e:
-        st.error(str(e))
+    except requests.ConnectionError:
+        st.error("Flask API is not running. Start it with: python app.py")
+    except requests.Timeout:
+        st.error("The API request timed out. Please try again.")
+    except (ValueError, KeyError):
+        st.error("Unexpected API response. Check the Flask terminal.")
